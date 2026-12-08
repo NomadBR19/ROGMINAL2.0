@@ -1,0 +1,15 @@
+ROGMINAL — Liste de tâches à jour
+Mis à jour le 8 octobre 2026
+
+État : [ ] à faire ; [~] partiellement réalisé / en cours ; [x] réalisé et vérifié.
+
+A — PRIORITÉ : PARCOURS INITIAL DU MAGE
+
+[x] La touche de raccourci du sort Rappel ne peut plus lancer le sort pendant un choix de coffre.
+[x] Le sort Invocation des morts est passé en rareté Légendaire.
+[x] Les objets légendaires gagnent un niveau de renforcement maximal tous les 5 étages après le 20e (+5 à l’étage 25, +6 à l’étage 30, etc.).
+[x] Le survol des objets dans l’inventaire affiche toutes leurs statistiques, comparaisons et enchantements, comme la fiche de héros.
+[x] La vente chez le marchand utilise une sélection par cases à cocher, conservée entre les pages, avec confirmation et total en or.
+[x] Le journal de combat affiche toutes les actions du tour courant avec une mise en page adaptative.
+
+Vérification : 450 tests automatisés validés le 8 octobre 2026.
