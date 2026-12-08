@@ -89,7 +89,10 @@ class CombatUI:
         bob=round(math.sin(elapsed*4.3)*3)
         hero=ui.assets.sprite('mage' if p.mage_core else 'knight',12)
         hero=pygame.transform.rotate(hero,math.sin(elapsed*3.1)*2)
-        enemy=ui.assets.sprite(self.target_name,12).copy()
+        guardian=m.name=='Boss Gardien de la Cloche'
+        charge=guardian and ctx.get('guardian_charge',False)
+        enemy_kind=('guardian_charge' if charge else 'guardian_combat') if guardian else self.target_name
+        enemy=ui.assets.sprite(enemy_kind,12).copy()
         if not m.is_alive():
             death=min(1,max(0,age/.4))
             enemy=pygame.transform.rotate(enemy,-85*death)
@@ -123,6 +126,8 @@ class CombatUI:
         if state.get('enemy_weaken_turns'): statuses.append('ATK affaiblie')
         if state.get('enemy_def_shred_turns'): statuses.append('DEF brisée')
         ui.text(' · '.join(statuses),373,222,PURPLE,10,250)
+        if charge and request.kind=='fight' and request.mode=='choice':
+            ui.text('ONDE IMMINENTE · GARDE [5]',374,109,GOLD,11,245)
         if request.kind=='fight':
             from .status_effects import draw_effect_hud
             world=getattr(presentation,'world',None) or {}
@@ -158,6 +163,8 @@ class CombatUI:
                 ('Objet','4','Utiliser un consommable.'),
                 ('Favoris','f','Sorts favoris.'),
                 ('Fuir','q','50 % de chance de fuir. Une tentative ratée donne une riposte.')]
+            if charge:
+                commands[4]=('Garde','5','Consomme un tour et amortit l’onde de la cloche.')
             widths=[max(76,ui.assets.font(12).size(label)[0]+34) for label,_,_ in commands]
             gap=8
             x=footer.centerx-(sum(widths)+gap*(len(commands)-1))//2

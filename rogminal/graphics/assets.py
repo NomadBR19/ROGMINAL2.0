@@ -205,6 +205,19 @@ class AssetManager:
         name = _normalise(name)
         key = ("sprite", name, max(1, int(scale)))
         if key not in self._cache:
+            guardian = {'guardian_map':'gardien-carte.png',
+                        'guardian_combat':'gardien-combat.png',
+                        'guardian_charge':'gardien-combat-vibration.png',
+                        'guardian_relic':'clochette-icone.png'}.get(name)
+            if guardian:
+                path=self.root/'assets'/'guardian'/guardian
+                try:
+                    icon=pygame.image.load(str(path))
+                except (OSError, pygame.error):
+                    self.missing.add(str(path))
+                    icon=self._placeholder('missing')
+                self._cache[key]=self._scale(icon,scale)
+                return self._cache[key]
             if name in ('gold_small','gold_medium','gold_large','scroll'):
                 if name=='scroll':
                     atlas=self._atlas('wizard'); rect=(16,32,16,16)

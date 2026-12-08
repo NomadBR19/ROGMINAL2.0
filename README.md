@@ -331,7 +331,24 @@ Les flèches ne déplacent plus la sélection dans les interfaces. Tab permet de
 parcourir les boutons des menus simples ; dans le sac et les favoris, il ferme
 la fenêtre comme auparavant.
 
+## Première aventure : La Cloche du Seuil
+
+Au hameau, demandez son contrat à **Borin**. Le **Gardien de la Cloche**
+attend à l’étage 5. Quand sa visière s’illumine et que l’onde est annoncée,
+**Garde [5]** consomme le tour et réduit l’impact. Après la victoire,
+revenez parler à Borin pour terminer le chapitre. Les profondeurs restent
+accessibles et les contrats suivants utilisent leur fonctionnement habituel.
+
+Le titre et le village partagent une musique ; le donjon et les boss ont
+leur propre boucle. Les volumes restent réglables séparément.
+
 ## Sauvegarde et options
+
+Si une partie existe, **Nouvelle partie** demande confirmation. Au premier
+enregistrement de la nouvelle partie, l’ancienne est copiée dans
+`save.previous.json`. Pour la restaurer manuellement, fermer le jeu,
+mettre `save.json` de côté, puis copier `save.previous.json` sous le nom
+`save.json`.
 
 La sauvegarde `save.json` et les options `settings.json` sont placées dans
 `user_data/` pour un lancement depuis les sources, et dans

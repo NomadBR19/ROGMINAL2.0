@@ -14,3 +14,9 @@ Les fichiers `warrior-items__asset.png` et `xevin-wizard-items__asset.png` conti
 Dans `assets/atlases/`, les planches `equipment.png` et `weapons.png` regroupent des icônes de Toi et de Xevin, découpées, recolorées et réorganisées pour le catalogue. Elles comprennent aussi des silhouettes géométriques créées pour cette version. Les illustrations dérivées des packs de Xevin sont distribuées sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 La planche `terrain.png` reprend Toi avec trois variations de palette et un fond transparent.
+
+## La Cloche du Seuil
+
+Sprites originaux du Gardien et de sa clochette dans `assets/guardian/`.
+Bande-son et bruitages originaux synthétisés, sans échantillons tiers,
+dans `assets/audio/`.

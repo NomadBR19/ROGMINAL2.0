@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 project_root = Path(SPECPATH).resolve()
-data_folders = ("toi", "chare_static", "assets/audio", "assets/atlases")
+data_folders = ("toi", "chare_static", "assets/audio", "assets/atlases", "assets/guardian")
 data_files = (
     "dungeonui.v1.png", "CREDITS.md", "DungeonFont.ttf", "README.md",
     "ASSET_MAPPING.md", "TODO_ASSETS.md", "PERSISTENCE.md",
