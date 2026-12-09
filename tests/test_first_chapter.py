@@ -9,7 +9,7 @@ os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 import pygame
 
 from rogminal.app import App
-from rogminal.core import rules as r
+from rogminal.core import favorites, rules as r
 from rogminal.core.save import load_game
 from rogminal.ui.dialogs import dialog_content
 
@@ -204,8 +204,20 @@ class FirstChapterTests(unittest.TestCase):
             a.draw(1/60)
             self.assertIn('5',[button.value for button in a.ui.buttons])
             hp=a.engine.player.hp
-            a.advance('5')
+            potion = r.Consumable('Potion favorite', 'heal', 20, 'Commun', '')
+            r._add_consumable(a.engine.player, potion, 1)
+            favorites.toggle_consumable(a.engine.player, potion)
+            token = favorites.consumable_token(potion)
+            self.assertTrue(favorites.bind(a.engine.player, token, '5')[0])
+            event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_5, unicode='5', mod=0)
+            a.event(event)
+            self.assertTrue(any('la garde amortit' in line.lower() for line in a.engine.presentation.logs[-3:]))
+            self.assertEqual(r._consumable_total_count(a.engine.player), 1)
             self.assertLess(hp-a.engine.player.hp,6)
+            # The favorite still works outside the turn that advertises Garde.
+            with patch.object(a, 'activate_favorite') as activate:
+                a.event(event)
+                activate.assert_called_once_with(token)
             self.assertFalse(a.engine.request.context['guardian_charge'])
         with patch.object(r,'compute_damage',return_value=(10000,False)), \
              patch.object(r,'maybe_trigger_event',return_value=iter(())):

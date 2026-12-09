@@ -471,7 +471,8 @@ class App:
                 return
             if can_favorite and event.type==pygame.KEYDOWN:
                 digit=number_key(event)
-                reserved=req.kind=='fight' and digit in (1,2,3,4)
+                reserved=(req.kind=='fight' and
+                          (digit in (1,2,3,4) or (digit==5 and req.context.get('guardian_charge'))))
                 token=None if reserved else favorites.token_for_key(self.engine.player,str(digit) if digit is not None else pygame.key.name(event.key))
                 if token:
                     self.activate_favorite(token); return

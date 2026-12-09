@@ -9,8 +9,21 @@ réservée au logo.
 
 ## Lancer le jeu
 
-Prérequis pour les sources : **Python 3.11 ou plus récent**, sous Windows.
-Depuis le dossier du projet :
+**Sous Windows, décompressez l’archive du projet et double-cliquez sur
+`Jouer.cmd`.** Il faut Python 3.11 ou plus récent et une connexion Internet au
+premier lancement. Le script installe les dépendances dans
+`build/launcher-venv/`, sans exécutable précompilé ni installation globale.
+Il utilise la même sauvegarde que le lancement manuel depuis les sources.
+
+Pour essayer le jeu avec une sauvegarde séparée, lancez depuis PowerShell :
+
+```powershell
+$env:ROGMINAL_DATA_DIR = Join-Path $env:TEMP ('ROGMINAL-test-' + [guid]::NewGuid().ToString('N'))
+.\Jouer.cmd
+Remove-Item Env:ROGMINAL_DATA_DIR
+```
+
+Lancement manuel depuis le dossier du projet :
 
 ```powershell
 python -m pip install -r requirements.txt
