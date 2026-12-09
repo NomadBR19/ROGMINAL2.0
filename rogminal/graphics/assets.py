@@ -12,7 +12,7 @@ import unicodedata
 import re
 import zlib
 from collections import OrderedDict
-from .item_art import DETAIL_ICONS, native_item_art
+from .item_art import native_item_art
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
@@ -151,18 +151,6 @@ class AssetManager:
 
     def _atlas(self, name):
         if name not in self._atlases:
-            if name == 'item_details':
-                sheet = pygame.Surface((len(DETAIL_ICONS) * 16, 16), pygame.SRCALPHA)
-                for column, (glyph, palette) in enumerate(DETAIL_ICONS.values()):
-                    for y, row in enumerate(glyph):
-                        for x, pixel in enumerate(row):
-                            if pixel == '.':
-                                continue
-                            color = palette[int(pixel) - 1]
-                            rgb = (color >> 16, (color >> 8) & 255, color & 255)
-                            sheet.fill((*rgb, 255), (column*16 + x*2, y*2, 2, 2))
-                self._atlases[name] = sheet
-                return sheet
             path = self.root / {"tiles": "toi/tileset.png", "chars": "chare_static/chars.png", "items": "assets/atlases/equipment.png",
                                 "tiles_variant": "assets/atlases/terrain.png",
                                 "warrior": "warrior-items__asset.png",

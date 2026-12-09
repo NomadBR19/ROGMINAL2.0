@@ -7,13 +7,12 @@ os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 from pathlib import Path
 import random
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import pygame
 
-from rogminal.core import equipment, rules
+from rogminal.core import rules
 from rogminal.core.biomes import profile
 from rogminal.core.engine import Engine
 from rogminal.core.save import save_game, load_game
@@ -28,14 +27,7 @@ class AssetPackTests(unittest.TestCase):
         self.assets = AssetManager()
         state = random.getstate()
         self.addCleanup(random.setstate, state)
-        # Native art also covers legacy equipment still found in old saves.
-        self.items = {_normalise(i.name).replace('’', "'"): i
-                      for i in (*rules.ALL_ITEMS, *catalogue())}
-        old_armor = self.items["brassards d'acier"]
-        player = SimpleNamespace(inventory=[old_armor], equipment={})
-        equipment.migrate(player)
-        migrated, = player.inventory
-        self.items[equipment.art_key(migrated.name)] = migrated
+        self.items = {_normalise(i.name).replace('’', "'"): i for i in catalogue()}
 
     def test_every_association_exists_and_preserves_native_rgba(self):
         self.assertTrue(set(ITEM_ART) <= set(self.items))
