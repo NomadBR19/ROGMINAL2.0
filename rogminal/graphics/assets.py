@@ -156,6 +156,17 @@ class AssetManager:
                                 "warrior": "warrior-items__asset.png",
                                 "wizard": "xevin-wizard-items__asset.png",
                                 "weapons": "assets/atlases/weapons.png"}[name]
+            if name == 'weapons':
+                # The author's sheet is a local/build input, not a public Git asset.
+                original = self.root / 'assets' / 'atlases' / 'dante-weapons.png'
+                if original.is_file():
+                    try:
+                        sheet = pygame.image.load(str(original))
+                        if sheet.get_size() == (80, 384):
+                            self._atlases[name] = sheet
+                            return sheet
+                    except (OSError, pygame.error):
+                        pass
             try:
                 # No convert_alpha dependency on a pre-existing display: useful in tests.
                 self._atlases[name] = pygame.image.load(str(path))
