@@ -4816,15 +4816,18 @@ def open_village_contract_npc(player, npc, pos):
             'Le donjon reste ouvert. Descendez aussi loin que vous le souhaitez.'], width=94)
         yield Request(kind='open_village_contract_npc', context=locals().copy(), mode='ack', site=5863)
         return
-    active = intro or next((q for q in player.quests_active if q.type == 'milestone_boss'), None)
+    # The stairs can skip the Guardian. Depth never replaces chapter completion,
+    # even if an older save already accepted a later contract from Borin.
+    first_chapter = (getattr(player, 'streamlined', False)
+                     and not any(q.type == 'guardian_intro' for q in player.quests_done))
+    active = intro
+    if not first_chapter and active is None:
+        active = next((q for q in player.quests_active if q.type == 'milestone_boss'), None)
     if active:
         draw_box(npc.get('name', 'Borin'), quest_lore_lines(active) + ['', '« Revenez quand le gardien sera tombé. »'], width=100)
         yield Request(kind='open_village_contract_npc', context=locals().copy(), prompt='', mode='ack', site=5860)
         return
     defeated = getattr(player, 'guardian_defeated', False)
-    first_chapter = (getattr(player, 'streamlined', False)
-                     and not any(q.type == 'guardian_intro' for q in player.quests_done)
-                     and (defeated or getattr(player, 'max_depth_reached', 0) < 5))
     if first_chapter:
         quest = Quest(-5, 'guardian_intro', 5, 1, int(defeated), -1, pos,
                       npc.get('name', 'Borin'), 45, 70, 'Active')

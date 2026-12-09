@@ -66,6 +66,98 @@ class FirstChapterTests(unittest.TestCase):
         self.assertEqual(req.kind,'mage_starter')
         self.assertEqual(req.context['picks'],['rune_vitality','clairvoyance','pulse'])
 
+    def test_skipping_floor_five_does_not_skip_the_chapter(self):
+        a = self.app
+        a.start(klass='mage')
+        a.advance('1')
+
+        def travel(stair, choice):
+            state = a.engine.state()
+            floor = state['village'] if state['cur'] == -1 else state['floors'][state['cur']]
+            # Resume on the stair to exercise the real destination menu without
+            # random fights on the way. Depth is set only by the game itself.
+            state['pos'] = getattr(floor, stair)
+            a.start(state)
+            a.advance(('action', 'e'))
+            self.assertIn(a.engine.request.kind, ('choose_stair_destination',
+                                                 'choose_village_destination'))
+            a.advance(choice)
+
+        travel('down', '1')
+        travel('down', '3')
+        travel('down', '3')
+        self.assertEqual(a.engine.state()['cur'], 6)
+        self.assertNotIn(5, a.engine.player.visited_magic_floors)
+        travel('up', '3')  # The third option on the upward stair is the village.
+        self.assertEqual(a.engine.state()['cur'], -1)
+        self.assertTrue(a.save())
+        state = load_game(a.save_path)
+        p = state['player']
+        self.assertEqual(p.max_depth_reached, 6)
+        self.assertFalse(getattr(p, 'guardian_defeated', False))
+        self.assertFalse(p.quests_active)
+
+        village = state['village']
+        borin = next(z for z, npc in village.npcs.items() if npc['name'] == 'Borin')
+        dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if village.grid[borin[1]+dy][borin[0]+dx] == r.FLOOR
+                      and not r.actor_at(village, (borin[0]+dx, borin[1]+dy)))
+        state['pos'] = borin[0]+dx, borin[1]+dy
+        p.interaction_target = borin
+        a.start(state)
+        a.advance(('action', 'e'))
+        self.assertEqual(a.engine.request.kind, 'open_village_contract_npc')
+        offer = a.engine.request.context['quest']
+        self.assertEqual((offer.type, offer.target, offer.progress), ('guardian_intro', 5, 0))
+        a.advance('o')
+        if a.engine.request.mode == 'ack':
+            a.advance('')
+        self.assertEqual([q.type for q in a.engine.player.quests_active], ['guardian_intro'])
+
+        travel('down', '2')  # The village well still offers the skipped floor 5.
+        self.assertEqual(a.engine.state()['cur'], 5)
+        self.assertTrue(a.engine.state()['floors'][5].elites)
+
+    def test_late_intro_coexists_with_an_already_accepted_later_contract(self):
+        a = self.app
+        for defeated in (False, True):
+            with self.subTest(defeated=defeated):
+                a.start(klass='mage')
+                a.advance('1')
+                state = a.engine.state()
+                p = state['player']
+                p.max_depth_reached = 10
+                p.guardian_defeated = defeated
+                village = state['village']
+                borin = next(z for z, npc in village.npcs.items() if npc['name'] == 'Borin')
+                later = r.make_village_contract(p, borin, 'Borin')
+                p.quests_active.append(later)
+                dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                              if village.grid[borin[1]+dy][borin[0]+dx] == r.FLOOR
+                              and not r.actor_at(village, (borin[0]+dx, borin[1]+dy)))
+                state['pos'] = borin[0]+dx, borin[1]+dy
+
+                def speak(state):
+                    state['player'].interaction_target = borin
+                    a.start(state)
+                    a.advance(('action', 'e'))
+
+                speak(state)
+                offer = a.engine.request.context['quest']
+                self.assertEqual((offer.type, offer.target, offer.progress),
+                                 ('guardian_intro', 5, int(defeated)))
+                a.advance('o')
+                if a.engine.request.mode == 'ack':
+                    a.advance('')
+                self.assertEqual(p.quests_active, [later, offer])
+                speak(a.engine.state())
+                self.assertEqual(a.engine.request.mode, 'ack')
+                if defeated:
+                    self.assertEqual([q.type for q in p.quests_done], ['guardian_intro'])
+                    self.assertEqual(p.quests_active, [later])
+                else:
+                    self.assertEqual(p.quests_active, [later, offer])
+
     def test_borin_to_guardian_and_return_after_reload(self):
         a=self.app
         a.start(klass='guerrier')
