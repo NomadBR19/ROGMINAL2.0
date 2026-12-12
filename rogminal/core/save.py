@@ -209,6 +209,10 @@ def _atomic_write(path, document):
     encoded = (json.dumps(document, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
     if len(encoded) > MAX_SAVE_BYTES:
         raise SaveError("La sauvegarde dépasse la taille maximale de 64 Mio.")
+    _atomic_write_bytes(destination, encoded)
+
+
+def _atomic_write_bytes(destination, encoded):
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -223,6 +227,15 @@ def _atomic_write(path, document):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def backup_game(path, destination):
+    """Keep the original bytes intact before the first save of a new run."""
+    with Path(path).open('rb') as stream:
+        raw = stream.read(MAX_SAVE_BYTES + 1)
+    if len(raw) > MAX_SAVE_BYTES:
+        raise SaveError("La sauvegarde précédente est trop volumineuse pour être copiée.")
+    _atomic_write_bytes(Path(destination), raw)
 
 
 def _read_document(path, expected_format):

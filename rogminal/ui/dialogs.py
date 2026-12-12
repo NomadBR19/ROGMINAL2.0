@@ -57,7 +57,8 @@ class Dialogs:
         title, lines, self.options = dialog_content(request,presentation)
         if request.mode=='ack':
             item=request.context.get('item') or request.context.get('it')
-            self.event_card(ui,title,lines,RARITY.get(getattr(item,'rarity',None),TEXT),item=item)
+            self.event_card(ui,title,lines,RARITY.get(getattr(item,'rarity',None),TEXT),item=item,
+                            badge='guardian_relic' if (request.kind,request.site)==('open_village_contract_npc',5863) else None)
             return
         ui.panel((24,47,592,270), border=GOLD)
         ui.text(title.upper(),40,60,GOLD,17,555)
@@ -103,7 +104,7 @@ class Dialogs:
                           wheel_rect=(40,94,552,125))
         ui.text('Souris / Tab : choisir  ·  Entrée : valider  ·  Échap : retour',40,320,MUTED,10)
 
-    def event_card(self,ui,title,lines,color=TEXT,item=None):
+    def event_card(self,ui,title,lines,color=TEXT,item=None,badge=None):
         """Brief events keep exploration visible; no unrelated NPC portrait."""
         words=[]
         for paragraph in lines:
@@ -118,7 +119,9 @@ class Dialogs:
         height=42+min(3,len(words))*14+(26 if len(words)>3 else 0)
         top=330-height
         ui.translucent_panel((76,top,488,height))
-        ui.text(title,88,top+8,GOLD,12,355)
+        ui.text(title,88,top+8,GOLD,12,350 if badge else 355)
+        if badge:
+            ui.actor(badge,(447,top+15),2)
         for i,line in enumerate(words[self.scroll*3:self.scroll*3+3]):
             ui.text(line,88,top+29+i*14,color,11,450)
         ui.enchantment_frame(item, (84,top+25,472,height-29))

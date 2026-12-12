@@ -5,7 +5,7 @@ from pathlib import Path
 import pygame
 
 
-EVENTS = ("move", "attack", "damage", "crit", "spell", "potion", "purchase", "chest", "level", "stairs")
+EVENTS = ("move", "attack", "damage", "crit", "spell", "potion", "purchase", "chest", "level", "stairs", "guardian_warn")
 ALIASES = {"critical": "crit", "buy": "purchase", "shop": "purchase", "treasure": "chest",
            "level-up": "level", "levelup": "level", "step": "move", "stair": "stairs", "heal": "potion"}
 
@@ -75,22 +75,32 @@ class AudioManager:
         except pygame.error:
             return False
 
-    def play_music(self, name="theme", loops=-1):
-        candidates = [self.paths.get("music"), self.root / "music" / name]
-        candidates += [self.root / "music" / (name + suffix) for suffix in (".ogg", ".mp3", ".wav")]
-        path = next((p for p in candidates if p is not None and p.is_file()), None)
-        if path is None or not self._ready():
-            return False
-        if self._music == path:
-            return True
-        try:
-            pygame.mixer.music.load(str(path))
-            pygame.mixer.music.set_volume(self.music_volume)
-            pygame.mixer.music.play(loops)
-            self._music = path
-            return True
-        except (OSError, pygame.error):
-            return False
+    def play_music(self, name="theme", loops=-1, fade_ms=0):
+        names = (name, "theme") if name != "theme" else ("theme",)
+        candidates = []
+        for cue in names:
+            override = self.paths.get("music" if cue == "theme" else "music:" + cue)
+            if override is not None:
+                candidates.append(override)
+            candidates.append(self.root / "music" / cue)
+            candidates.extend(self.root / "music" / (cue + suffix)
+                              for suffix in (".ogg", ".mp3", ".wav"))
+        for path in candidates:
+            if not path.is_file() or path in self._failed:
+                continue
+            if not self._ready():
+                return False
+            if self._music == path and pygame.mixer.music.get_busy():
+                return True
+            try:
+                pygame.mixer.music.load(str(path))
+                pygame.mixer.music.set_volume(self.music_volume)
+                pygame.mixer.music.play(loops, fade_ms=fade_ms)
+                self._music = path
+                return True
+            except (OSError, pygame.error):
+                self._failed.add(path)
+        return False
 
     def stop(self):
         if pygame.mixer.get_init():

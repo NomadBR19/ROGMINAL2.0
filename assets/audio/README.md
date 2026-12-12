@@ -1,14 +1,9 @@
-Audio facultatif
-===============
+# Son de ROGMINAL
 
-Aucun morceau ni effet audio n'est fourni avec le dépôt actuel.
-Le jeu fonctionne sans périphérique audio et sans ces fichiers.
+Trois boucles originales synthétisées sans échantillons externes : le Hameau
+du Seuil, le donjon et les boss. Les bruitages couvrent notamment les pas,
+les coups, les sorts, les coffres et l'avertissement de la cloche du Gardien.
 
-Emplacements pris en charge :
-- music/theme.ogg (ou .wav / .mp3)
-- sfx/move.wav, attack.wav, damage.wav, crit.wav, spell.wav
-- sfx/potion.wav, purchase.wav, chest.wav, level.wav, stairs.wav
-
-Les effets acceptent aussi .ogg et .mp3. Ajouter uniquement des fichiers dont
-les droits d'utilisation et de redistribution sont connus, accompagnés de leurs
-licences et attributions. Aucun droit n'est déduit de la présence d'un fichier.
+Le jeu reste jouable sans audio. Les réglages de musique et de bruitages
+sont indépendants ; chaque boucle de zone peut être remplacée sous
+`music/`. Si une boucle manque, le moteur essaie le thème du village.

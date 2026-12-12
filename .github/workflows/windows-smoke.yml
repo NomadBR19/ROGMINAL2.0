@@ -1,0 +1,102 @@
+name: Windows startup smoke
+on:
+  push:
+    branches:
+      - dot/cloche-du-seuil
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      PY_PYTHON: '3.11'
+      PY_PYTHON3: '3.11'
+    defaults:
+      run:
+        working-directory: ROGMINAL checkout
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ROGMINAL checkout
+          persist-credentials: false
+      - name: Set up Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Build with two unlisted atlases present
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Content -LiteralPath 'assets/atlases/dante-weapons.png' -Value 'excluded optional atlas'
+          Set-Content -LiteralPath 'assets/atlases/not-for-release.png' -Value 'second excluded atlas'
+          & ./tools/build_windows.ps1
+      - name: Inspect the bundle and smoke-test both entry points
+        shell: pwsh
+        run: |
+          @'
+          import hashlib
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+
+          import pygame
+
+          def run(args, cwd, env=None, capture=False, timeout=180):
+              return subprocess.run(
+                  args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                  check=True, timeout=timeout, capture_output=capture, text=True,
+              )
+
+          def smoke(command, cwd, scratch, name):
+              output = scratch / f"{name} screenshot.png"
+              data = scratch / f"{name} user data"
+              data.mkdir()
+              flags = ["--headless", "--play", "--seed", "42", "--frames", "5",
+                       "--screenshot", str(output)]
+              run(command + flags, cwd, {**os.environ, "ROGMINAL_DATA_DIR": str(data)})
+              if not output.is_file() or output.stat().st_size == 0:
+                  raise RuntimeError(f"No fresh screenshot: {output}")
+              image = pygame.image.load(str(output))
+              if min(image.get_size()) <= 0:
+                  raise RuntimeError(f"Empty screenshot: {output}")
+              print(f"{name}: exited 0, decoded PNG {image.get_size()}", flush=True)
+
+          if sys.version_info[:2] != (3, 11) or sys.platform != "win32":
+              raise RuntimeError(sys.version)
+          root = Path.cwd()
+          exe = root / "dist" / "ROGMINAL.exe"
+          listing = run(
+              [sys.executable, "-m", "PyInstaller.utils.cliutils.archive_viewer", "-b", str(exe)],
+              root, capture=True, timeout=60,
+          ).stdout
+          names = [row.strip().replace(chr(92), "/") for row in listing.splitlines()]
+          actual = {name for name in names if name.startswith("assets/atlases/")}
+          expected = {f"assets/atlases/{short}" for short in ("equipment.png", "terrain.png", "weapons.png")}
+          if actual != expected:
+              raise RuntimeError(f"Atlas mismatch: expected {sorted(expected)}, got {sorted(actual)}")
+          print(f"Packaged atlases: {sorted(actual)}", flush=True)
+
+          launcher = shutil.which("py")
+          if launcher:
+              run([launcher, "-3", "-c",
+                   "import sys; assert sys.version_info[:2] == (3, 11), sys.version"], root)
+          with tempfile.TemporaryDirectory(prefix="rogminal smoke ") as tmp:
+              scratch = Path(tmp)
+              smoke(["cmd.exe", "/d", "/c", "Jouer.cmd"], root, scratch, "Sources")
+              isolated = scratch / "Executable only"
+              isolated.mkdir()
+              target = isolated / exe.name
+              shutil.copyfile(exe, target)
+              if hashlib.file_digest(exe.open("rb"), "sha256").digest() != hashlib.file_digest(target.open("rb"), "sha256").digest():
+                  raise RuntimeError("Standalone copy differs from inspected executable")
+              smoke([str(target)], isolated, scratch, "Executable")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

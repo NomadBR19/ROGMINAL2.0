@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+user_data/
+artifacts/
+build/
+dist/
+
+# The DantePixels licence allows use in-game, not sharing the source atlas.
+assets/atlases/dante-weapons.png

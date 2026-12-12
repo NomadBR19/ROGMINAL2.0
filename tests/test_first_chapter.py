@@ -1,0 +1,242 @@
+"""Regression coverage for the first chapter and save replacement."""
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
+import pygame
+
+from rogminal.app import App
+from rogminal.core import favorites, rules as r
+from rogminal.core.save import load_game
+from rogminal.ui.dialogs import dialog_content
+
+
+class FirstChapterTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {'ROGMINAL_DATA_DIR':directory}))
+        self.app = App(seed=42)
+        self.addCleanup(pygame.quit)
+
+    def click(self, value):
+        app = self.app
+        app.draw(1/60)
+        button = next(b for b in app.ui.buttons if b.value == value and b.enabled)
+        x,y = button.rect.center
+        scale=app.destination.width//640
+        pos=app.destination.x+x*scale,app.destination.y+y*scale
+        app.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN,button=1,pos=pos))
+
+    def test_existing_party_requires_confirmation_and_keeps_recoverable_copy(self):
+        a=self.app
+        self.click('@new')
+        self.click(('@class','guerrier'))
+        a.engine.player.gold=191
+        self.assertTrue(a.save())
+        original=a.save_path.read_bytes()
+        a.dispatch('@pause')
+        self.click('@title')
+        self.click('@new')
+        self.assertEqual(a.scene,'confirm_new')
+        self.click('@cancel_new')
+        self.assertEqual(a.scene,'title')
+        self.assertEqual(a.save_path.read_bytes(),original)
+        self.assertFalse(a.backup_path.exists())
+
+        self.click('@new')
+        self.click('@confirm_new')
+        self.click(('@class','guerrier'))
+        self.assertEqual(a.save_path.read_bytes(),original)
+        with patch('rogminal.app.backup_game',side_effect=OSError('disque plein')):
+            self.assertFalse(a.save())
+        self.assertEqual(a.save_path.read_bytes(),original)
+        self.assertTrue(a.save())
+        self.assertEqual(a.backup_path.read_bytes(),original)
+        self.assertNotEqual(load_game(a.save_path)['player'].gold,191)
+        self.assertTrue(a.save())
+        self.assertEqual(a.backup_path.read_bytes(),original)
+
+    def test_mage_has_an_offensive_option_even_on_exploration_roll(self):
+        with patch.object(r,'_pick_spell_ids',return_value=['rune_vitality','clairvoyance','warding_mist']):
+            self.app.start(klass='mage')
+        req=self.app.engine.request
+        self.assertEqual(req.kind,'mage_starter')
+        self.assertEqual(req.context['picks'],['rune_vitality','clairvoyance','pulse'])
+
+    def test_skipping_floor_five_does_not_skip_the_chapter(self):
+        a = self.app
+        a.start(klass='mage')
+        a.advance('1')
+
+        def travel(stair, choice):
+            state = a.engine.state()
+            floor = state['village'] if state['cur'] == -1 else state['floors'][state['cur']]
+            # Resume on the stair to exercise the real destination menu without
+            # random fights on the way. Depth is set only by the game itself.
+            state['pos'] = getattr(floor, stair)
+            a.start(state)
+            a.advance(('action', 'e'))
+            self.assertIn(a.engine.request.kind, ('choose_stair_destination',
+                                                 'choose_village_destination'))
+            a.advance(choice)
+
+        travel('down', '1')
+        travel('down', '3')
+        travel('down', '3')
+        self.assertEqual(a.engine.state()['cur'], 6)
+        self.assertNotIn(5, a.engine.player.visited_magic_floors)
+        travel('up', '3')  # The third option on the upward stair is the village.
+        self.assertEqual(a.engine.state()['cur'], -1)
+        self.assertTrue(a.save())
+        state = load_game(a.save_path)
+        p = state['player']
+        self.assertEqual(p.max_depth_reached, 6)
+        self.assertFalse(getattr(p, 'guardian_defeated', False))
+        self.assertFalse(p.quests_active)
+
+        village = state['village']
+        borin = next(z for z, npc in village.npcs.items() if npc['name'] == 'Borin')
+        dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if village.grid[borin[1]+dy][borin[0]+dx] == r.FLOOR
+                      and not r.actor_at(village, (borin[0]+dx, borin[1]+dy)))
+        state['pos'] = borin[0]+dx, borin[1]+dy
+        p.interaction_target = borin
+        a.start(state)
+        a.advance(('action', 'e'))
+        self.assertEqual(a.engine.request.kind, 'open_village_contract_npc')
+        offer = a.engine.request.context['quest']
+        self.assertEqual((offer.type, offer.target, offer.progress), ('guardian_intro', 5, 0))
+        a.advance('o')
+        if a.engine.request.mode == 'ack':
+            a.advance('')
+        self.assertEqual([q.type for q in a.engine.player.quests_active], ['guardian_intro'])
+
+        travel('down', '2')  # The village well still offers the skipped floor 5.
+        self.assertEqual(a.engine.state()['cur'], 5)
+        self.assertTrue(a.engine.state()['floors'][5].elites)
+
+    def test_late_intro_coexists_with_an_already_accepted_later_contract(self):
+        a = self.app
+        for defeated in (False, True):
+            with self.subTest(defeated=defeated):
+                a.start(klass='mage')
+                a.advance('1')
+                state = a.engine.state()
+                p = state['player']
+                p.max_depth_reached = 10
+                p.guardian_defeated = defeated
+                village = state['village']
+                borin = next(z for z, npc in village.npcs.items() if npc['name'] == 'Borin')
+                later = r.make_village_contract(p, borin, 'Borin')
+                p.quests_active.append(later)
+                dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                              if village.grid[borin[1]+dy][borin[0]+dx] == r.FLOOR
+                              and not r.actor_at(village, (borin[0]+dx, borin[1]+dy)))
+                state['pos'] = borin[0]+dx, borin[1]+dy
+
+                def speak(state):
+                    state['player'].interaction_target = borin
+                    a.start(state)
+                    a.advance(('action', 'e'))
+
+                speak(state)
+                offer = a.engine.request.context['quest']
+                self.assertEqual((offer.type, offer.target, offer.progress),
+                                 ('guardian_intro', 5, int(defeated)))
+                a.advance('o')
+                if a.engine.request.mode == 'ack':
+                    a.advance('')
+                self.assertEqual(p.quests_active, [later, offer])
+                speak(a.engine.state())
+                self.assertEqual(a.engine.request.mode, 'ack')
+                if defeated:
+                    self.assertEqual([q.type for q in p.quests_done], ['guardian_intro'])
+                    self.assertEqual(p.quests_active, [later])
+                else:
+                    self.assertEqual(p.quests_active, [later, offer])
+
+    def test_borin_to_guardian_and_return_after_reload(self):
+        a=self.app
+        a.start(klass='guerrier')
+        v=a.engine.state()['village']
+        borin=next(p for p,npc in v.npcs.items() if npc['name']=='Borin')
+        def near_borin(state):
+            pos=(borin[0]-1,borin[1])
+            state.update(cur=-1,pos=pos)
+            state['player'].interaction_target=borin
+            a.start(state)
+            a.advance(('action','e'))
+            self.assertEqual(a.engine.request.kind,'open_village_contract_npc')
+
+        near_borin(a.engine.state())
+        a.advance('o')
+        if a.engine.request.mode=='ack':
+            a.advance('')
+        p=a.engine.player
+        q=p.quests_active[0]
+        self.assertEqual((q.type,q.target,q.progress),('guardian_intro',5,0))
+
+        # Build the real seeded floor, and resume one step before its elite.
+        # Extra HP and a deterministic hit keep this a flow test, not a balance test.
+        state=a.engine.state()
+        floor=r.Floor(5,graphical=True)
+        adj=((0,1),(0,-1),(1,0),(-1,0))
+        elite=next(iter(floor.elites))
+        dx,dy=next((x,y) for x,y in adj if floor.grid[elite[1]-y][elite[0]-x]==r.FLOOR)
+        state['floors']=dict(enumerate(state['floors'])) if isinstance(state['floors'],list) else state['floors']
+        state['floors'][5]=floor
+        state.update(cur=5,pos=(elite[0]-dx,elite[1]-dy))
+        state['player'].hp=state['player'].max_hp=400
+        a.start(state)
+        a.advance(('move',(1,(dx,dy))))
+        self.assertEqual(a.engine.request.kind,'fight')
+        self.assertTrue(a.engine.request.context['guardian'])
+        a.draw(1/60)
+        self.assertEqual(a.audio._music.stem,'boss')
+
+        with patch.object(r,'compute_damage',return_value=(6,False)):
+            a.advance('1')
+            a.advance('1')
+            self.assertTrue(a.engine.request.context['guardian_charge'])
+            a.draw(1/60)
+            self.assertIn('5',[button.value for button in a.ui.buttons])
+            hp=a.engine.player.hp
+            potion = r.Consumable('Potion favorite', 'heal', 20, 'Commun', '')
+            r._add_consumable(a.engine.player, potion, 1)
+            favorites.toggle_consumable(a.engine.player, potion)
+            token = favorites.consumable_token(potion)
+            self.assertTrue(favorites.bind(a.engine.player, token, '5')[0])
+            event = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_5, unicode='5', mod=0)
+            a.event(event)
+            self.assertTrue(any('la garde amortit' in line.lower() for line in a.engine.presentation.logs[-3:]))
+            self.assertEqual(r._consumable_total_count(a.engine.player), 1)
+            self.assertLess(hp-a.engine.player.hp,6)
+            # The favorite still works outside the turn that advertises Garde.
+            with patch.object(a, 'activate_favorite') as activate:
+                a.event(event)
+                activate.assert_called_once_with(token)
+            self.assertFalse(a.engine.request.context['guardian_charge'])
+        with patch.object(r,'compute_damage',return_value=(10000,False)), \
+             patch.object(r,'maybe_trigger_event',return_value=iter(())):
+            a.advance('1')
+            for _ in range(12):
+                if a.engine.request.kind=='explore':
+                    break
+                a.advance('q' if a.engine.request.mode=='choice' else '')
+        self.assertEqual(a.engine.request.kind,'explore')
+        self.assertTrue(a.engine.player.guardian_defeated)
+        self.assertEqual(a.engine.player.quests_active[0].progress,1)
+        self.assertTrue(a.save())
+
+        near_borin(load_game(a.save_path))
+        player=a.engine.player
+        self.assertIn('Premier chapitre terminé',' '.join(dialog_content(a.engine.request,a.engine.presentation)[1]))
+        self.assertEqual([q.type for q in player.quests_done],['guardian_intro'])
+        gold=player.gold
+        a.advance('')
+        near_borin(a.engine.state())
+        self.assertEqual(a.engine.player.gold,gold)
+        self.assertEqual(a.engine.request.context['quest'].type,'milestone_boss')

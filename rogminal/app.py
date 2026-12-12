@@ -10,7 +10,7 @@ import pygame
 
 from .core.engine import Engine
 from .core import rules
-from .core.save import load_game,save_game,load_settings,save_settings,SaveError
+from .core.save import load_game,save_game,load_settings,save_settings,backup_game,SaveError
 from .graphics.assets import AssetManager
 from .graphics.world import WorldRenderer
 from .graphics.effects import Effects
@@ -47,6 +47,10 @@ class App:
         if debug_all:
             self.data_dir=self.data_dir/'debug-all'
         self.save_path=self.data_dir/'save.json'
+        self.backup_path=self.data_dir/'save.previous.json'
+        self._backup_on_next_save=False
+        self._new_game_origin='title'
+        self._replace_confirmed=False
         self.settings_path=self.data_dir/'settings.json'
         self.defaults={'scale':2,'fullscreen':False,'music_volume':0.5,'sfx_volume':0.7,'animation_speed':1.0,'ambience_intensity':1.0,'map_zoom':16.0,'view_revision':0}
         self.settings=load_settings(self.settings_path,self.defaults)
@@ -76,7 +80,7 @@ class App:
         self.audio = AudioManager()
         self.audio.set_volumes(self.settings['music_volume'],self.settings['sfx_volume'])
         self.effects.speed=self.settings['animation_speed']
-        self.audio.play_music()
+        self._music_cue = None
         self.clock = pygame.time.Clock()
         self.engine = None
         self.seed = seed
@@ -117,6 +121,7 @@ class App:
         self._map_click_at=-1000
 
     def start(self, state=None, klass=None, choose_starter=True):
+        self._backup_on_next_save=False
         self.cancel_walk()
         self._map_click=None
         if self.engine and self.engine._runner:
@@ -193,7 +198,7 @@ class App:
         target = 'death' if self.engine.result == 'dead' else 'title'
         # Once the player deliberately leaves a terminal screen, do not pull
         # them back there because the completed engine still exists.
-        if self.scene in ('title', 'class_select', 'credits'):
+        if self.scene in ('title', 'class_select', 'confirm_new', 'credits'):
             return False
         if self.scene == 'options' and self.options_return == 'title':
             return False
@@ -221,6 +226,7 @@ class App:
         self.ui.clear_pagination()
         log_count = self.engine.presentation.log_revision
         previous=self.engine.presentation.combat
+        old_pos=(self.engine.presentation.world or {}).get('player_pos')
         old_floor=self.engine.presentation.world['floor'] if self.engine.presentation.world else None
         p=self.engine.player
         before=(p.hp,p.gold,p.xp,p.level)
@@ -245,6 +251,11 @@ class App:
             self.engine.advance('')
         self._save_dirty=True
         on_stage=bool(self.engine.presentation.combat)
+        upcoming=self.engine.request
+        warning_before=request and request.context.get('guardian_charge')
+        if (upcoming and upcoming.kind=='fight' and upcoming.context.get('guardian_charge')
+                and (not warning_before or not previous)):
+            self.audio.play('guardian_warn')
         if not previous and on_stage:
             self.begin_transition()
         if bool(previous)!=on_stage:
@@ -269,12 +280,21 @@ class App:
             self.audio.play('level')
         if p.gold>before[1]:
             self.effects.emit('treasure',(160,155) if on_stage else (0,0),text=f'+{p.gold-before[1]} OR',anchor=None if on_stage else 'player')
-        if isinstance(value,tuple) and value[0]=='move': self.audio.play('move')
+        new_world=self.engine.presentation.world or {}
+        if (isinstance(value,tuple) and value[0]=='move'
+                and new_world.get('floor') is old_floor
+                and new_world.get('player_pos') != old_pos):
+            self.audio.play('move')
         if any('esquiv' in line.lower() for line in new_logs):
             self.effects.emit('dodge',(160,174),text='ESQUIVE')
         if new_logs:
             self.notify(new_logs[-1])
         gained=self.possessions()-before_items
+        if request and request.kind=='open_shop' and p.gold<before[1]:
+            self.audio.play('purchase')
+        if (self.engine.request and self.engine.request.kind=='open_treasure_choice'
+                and (not request or request.kind!='open_treasure_choice')):
+            self.audio.play('chest')
         if self.casino.accepts(self.engine.request) and self.engine.request.context.get('item') is not None:
             gained.clear()  # The wheel reveals the prize only after it stops.
         for item in list(p.inventory)+[s['item'] for s in rules._consumable_stacks(p)]:
@@ -320,7 +340,10 @@ class App:
                 return False
         self._last_save_attempt=self.elapsed
         try:
+            if self._backup_on_next_save and self.save_path.exists():
+                backup_game(self.save_path,self.backup_path)
             save_game(self.save_path,self.engine.state())
+            self._backup_on_next_save=False
             self.last_save=self.elapsed
             self._save_dirty=False
             self._save_retry_after=0
@@ -336,7 +359,7 @@ class App:
         # Failed writes must not retry at 60 Hz. An unchanged or abandoned game
         # also needs no periodic disk write; F5 always remains an explicit retry.
         if (self.autosave_enabled and self._save_dirty
-                and self.scene not in ('title','class_select','death','credits')
+                and self.scene not in ('title','class_select','confirm_new','death','credits')
                 and self.engine and not self.engine.done
                 and self.engine.request.kind=='explore'
                 and self.elapsed-self._last_save_attempt>=5):
@@ -412,7 +435,7 @@ class App:
             if event.key in self._held_menu_keys: return
             self._held_menu_keys.add(event.key)
         if event.type == pygame.QUIT:
-            if self.autosave_enabled: self.save(False,force=True)
+            if self.autosave_enabled and self.scene not in ('confirm_new','class_select'): self.save(False,force=True)
             self.running = False
             return
         if event.type == pygame.VIDEORESIZE and not self.fullscreen:
@@ -448,7 +471,8 @@ class App:
                 return
             if can_favorite and event.type==pygame.KEYDOWN:
                 digit=number_key(event)
-                reserved=req.kind=='fight' and digit in (1,2,3,4)
+                reserved=(req.kind=='fight' and
+                          (digit in (1,2,3,4) or (digit==5 and req.context.get('guardian_charge'))))
                 token=None if reserved else favorites.token_for_key(self.engine.player,str(digit) if digit is not None else pygame.key.name(event.key))
                 if token:
                     self.activate_favorite(token); return
@@ -540,7 +564,11 @@ class App:
                 return
             if self.scene=='options':
                 self.scene=self.options_return
+            elif self.scene=='confirm_new':
+                self.scene=self._new_game_origin
+                self.ui.buttons=[]
             elif self.scene=='class_select':
+                self._replace_confirmed=False
                 self.scene='title'
             elif self.scene in ('enchantments','fragments','craft'):
                 self.scene='workshop'
@@ -733,11 +761,25 @@ class App:
             return
         if value == '@new':
             self.pending_state=None
-            self.scene='class_select'; self.ui.buttons=[]
+            self._replace_confirmed=False
+            self._new_game_origin=self.scene
+            self.scene='confirm_new' if self.save_path.is_file() else 'class_select'
+            self.ui.focus=0
+            self.ui.buttons=[]
+        elif value == '@cancel_new':
+            self.scene=self._new_game_origin
+            self.ui.buttons=[]
+        elif value == '@confirm_new' and self.scene=='confirm_new':
+            self._replace_confirmed=True
+            self.scene='class_select'
+            self.ui.focus=0
+            self.ui.buttons=[]
         elif isinstance(value,tuple) and value[0]=='@class':
             state=self.pending_state
             self.pending_state=None
             self.start(state,klass=value[1])
+            self._backup_on_next_save=(state is None and self._replace_confirmed)
+            self._replace_confirmed=False
         elif value == '@quit':
             if self.autosave_enabled: self.save(False,force=True)
             self.running = False
@@ -879,8 +921,26 @@ class App:
             else:
                 self.dialogs.draw(self.ui,request,self.engine.presentation)
 
+    def _sync_music(self):
+        cue = 'theme'
+        in_menu = (self.scene in ('title','class_select','confirm_new','death','credits')
+                   or (self.scene == 'options' and self.options_return == 'title'))
+        if not in_menu and self.engine and not self.engine.done:
+            stage = self.engine.presentation
+            enemy = (stage.combat or {}).get('monster')
+            if enemy is not None and enemy.name.startswith('Boss '):
+                cue = 'boss'
+            else:
+                floor = (stage.world or {}).get('floor')
+                if floor is not None and floor.depth >= 0:
+                    cue = 'dungeon'
+        if cue != self._music_cue:
+            self._music_cue = cue
+            self.audio.play_music(cue, fade_ms=440)
+
     def draw(self, dt):
         self._sync_terminal_scene()
+        self._sync_music()
         self.canvas.fill(BG)
         self.ui.begin(self.canvas,self.mouse())
         self.ui.elapsed=self.elapsed*self.settings['animation_speed']
@@ -888,6 +948,12 @@ class App:
         self.world.ambience_intensity=self.settings['ambience_intensity']
         if self.scene == 'title':
             self.draw_title(dt)
+        elif self.scene=='confirm_new':
+            self.ui.panel((102,90,436,178),border=GOLD)
+            self.ui.text('COMMENCER UNE NOUVELLE PARTIE ?',124,112,GOLD,14)
+            self.ui.wrap('Une partie existe déjà. Au premier enregistrement, une copie de cette partie sera gardée dans save.previous.json.',124,150,392,size=12)
+            self.ui.button((124,224,184,26),'Annuler','@cancel_new')
+            self.ui.button((322,224,194,26),'Nouvelle partie','@confirm_new')
         elif self.scene=='class_select':
             self.ui.text('CHOISISSEZ VOTRE CLASSE',156,45,GOLD,23)
             self.ui.text('Votre aventure commence au village du Seuil.',166,80,MUTED,12)

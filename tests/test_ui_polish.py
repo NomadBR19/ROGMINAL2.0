@@ -293,7 +293,8 @@ class PolishFlowTests(unittest.TestCase):
         player.spellbook_unlocked = True
         player.spell_scrolls = ['spark']
         self.service(r.fight(player, 5, boss=True))
-        boss_id=self.app.engine.request.context['mdef']['id']
+        boss_id='guardian_combat'
+        self.assertTrue(self.app.engine.request.context['guardian'])
         with patch.object(self.app.assets, 'sprite', wraps=self.app.assets.sprite) as sprite:
             self.render()
             self.assertIn((boss_id, 12), [call.args for call in sprite.call_args_list])
@@ -308,7 +309,7 @@ class PolishFlowTests(unittest.TestCase):
             sprite.reset_mock()
             self.render()
             self.assertIn((expected, 12), [call.args for call in sprite.call_args_list])
-            self.assertNotIn(('boss', 12), [call.args for call in sprite.call_args_list])
+            self.assertNotIn((boss_id, 12), [call.args for call in sprite.call_args_list])
 
     def test_sorcerer_dialogue_uses_spell_giver_portrait(self):
         player = self.start('mage')

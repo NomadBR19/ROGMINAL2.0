@@ -3573,6 +3573,7 @@ def fight(player, depth, boss=False, monster_id=None):
             mdef = random.choice(heavy_pool).copy()
         else:
             mdef = random.choice(normal_pool).copy()
+    guardian = boss and depth == 5 and getattr(player, 'streamlined', False)
     mdef = scale_monster(mdef, player, depth, elite=boss)
     if boss:
         boss_mult = BALANCE.get('boss_stat_mult', {})
@@ -3586,7 +3587,7 @@ def fight(player, depth, boss=False, monster_id=None):
             mdef['hp'] = max(1, int(round(mdef['hp'] * (1.0 - nerf.get('hp', 0.0) * fade))))
             mdef['atk'] = max(1, int(round(mdef['atk'] * (1.0 - nerf.get('atk', 0.0) * fade))))
             mdef['def'] = max(0, int(round(mdef['def'] * (1.0 - nerf.get('def', 0.0) * fade))))
-        mdef['name'] = f"Boss {mdef['name']}"
+        mdef['name'] = 'Boss Gardien de la Cloche' if guardian else f"Boss {mdef['name']}"
         mdef['xp'] = int(mdef['xp'] * 1.35)
         mdef['gold'] = int(mdef['gold'] * 1.4)
     monster = Character(mdef['name'], mdef['hp'], mdef['atk'], mdef['def'], mdef['crit'])
@@ -3613,6 +3614,7 @@ def fight(player, depth, boss=False, monster_id=None):
     p_specs['frag_spell_mult'] = frag_spell_mult
     combat_state = {'enemy_weaken_turns': 0, 'enemy_weaken_amount': 0, 'enemy_def_shred_turns': 0, 'enemy_def_shred_amount': 0, 'monster_id': mdef.get('id')}
     turn_idx = 0
+    guardian_actions = 0
 
     def _summon_strike():
         sm = _active_summon(player)
@@ -3635,6 +3637,7 @@ def fight(player, depth, boss=False, monster_id=None):
         took_damage_this_turn = False
         used_conso = False
         summon = _active_summon(player)
+        guardian_charge = guardian and guardian_actions % 3 == 2
         _combat_panel(player, monster, mdef['name'], sprite_m, depth, summon=summon)
         cmd = (yield Request(kind='fight', context=locals().copy(), prompt='> ', mode='choice', site=4440)).strip().lower()
         presentation.start_combat_turn()
@@ -3705,6 +3708,8 @@ def fight(player, depth, boss=False, monster_id=None):
                     used_conso = True
                 else:
                     continue
+        elif cmd == '5' and guardian_charge:
+            presentation.log('Vous vous mettez en garde.')
         elif cmd == 'q':
             if random.random() < 0.5:
                 presentation.log('Vous fuyez.')
@@ -3717,6 +3722,7 @@ def fight(player, depth, boss=False, monster_id=None):
             presentation.log('Choix invalide.')
             _no_wait(0.6)
             continue
+        guardian_actions += 1
         if poison_turns > 0 and monster.is_alive():
             dot = max(1, 1 + depth // 2)
             monster.take_damage(dot)
@@ -3729,6 +3735,10 @@ def fight(player, depth, boss=False, monster_id=None):
             mdmg = max(0, mdmg - int(p_specs.get('spell_defense', 0)))
             if frag_def_reduct > 0:
                 mdmg = max(0, int(round(mdmg * (1.0 - frag_def_reduct))))
+            if guardian_charge:
+                mdmg = (mdmg + 2) // 3 if cmd == '5' else (mdmg * 3 + 1) // 2
+                presentation.log('La cloche retentit. La garde amortit le choc.' if cmd == '5'
+                                 else 'La cloche retentit : onde de choc !')
             if random.random() < p_specs.get('dodge', 0.0):
                 presentation.log('Vous esquivez !')
                 mdmg = 0
@@ -3848,6 +3858,11 @@ def quest_lore_lines(q):
     if q.type == 'slay':
         prey = MONSTER_LORE_NAMES.get(q.target, f'les {q.target}s')
         return ['« Les pierres parlent bas, ici. Elles savent ce qui rôde derrière les portes. »', f'Une engeance trouble le passage: {prey}.', f'Abattez-en {q.amount}, et le donjon desserrera un peu ses dents.', '', f'Objectif: tuer {q.amount} {q.target}(s).', f'Récompense: {q.reward_xp} XP, {q.reward_gold} or.']
+    if q.type == 'guardian_intro':
+        return ['« Chaque nuit, la cloche sonne sous le hameau. »',
+                'Descendez au 5e étage et vainquez le Gardien de la Cloche.',
+                'Quand sa visière brille, choisissez Garde [5] ou frappez avant l’onde.',
+                'Revenez ensuite parler à Borin au village.']
     if q.type == 'milestone_boss':
         return ['« Les vieux paliers ont chacun leur gardien. Ils ne cèdent rien aux vivants. »', f"Atteignez l'étage {q.target}, trouvez son boss, et faites taire sa cloche.", '', f"Objectif: vaincre le boss de l'étage {q.target}.", f'Récompense: {q.reward_xp} XP, {q.reward_gold} or.']
     return ['« Parfois, le courage ne consiste pas à tuer. Il consiste à rester debout. »', f'Survivez à {q.amount} affrontements dans ces couloirs mouvants.', '', f'Objectif: survivre à {q.amount} combats.', f'Récompense: {q.reward_xp} XP, {q.reward_gold} or.']
@@ -3890,6 +3905,9 @@ def journal(player):
             where = 'Village' if q.giver_floor < 0 else f'Étage {q.giver_floor}'
             if q.type == 'slay':
                 rows.append(f'[{q.qid}] Chasse: {q.progress}/{q.amount} {q.target}(s) — {where}')
+            elif q.type == 'guardian_intro':
+                rows.append('La Cloche du Seuil : revenir parler à Borin.' if q.progress
+                            else 'La Cloche du Seuil : vaincre le Gardien à l’étage 5.')
             elif q.type == 'milestone_boss':
                 rows.append(f"[{q.qid}] Contrat: atteindre l'étage {q.target} et vaincre son boss — {q.progress}/{q.amount} — {where}")
             else:
@@ -3898,6 +3916,9 @@ def journal(player):
         rows.append('')
         rows.append('-- Terminées --')
         for q in player.quests_done:
+            if q.type == 'guardian_intro':
+                rows.append('La Cloche du Seuil : premier chapitre terminé.')
+                continue
             rows.append(f'[{q.qid}] ✔ {q.reward_xp} XP, {q.reward_gold} or (Donneur étage {q.giver_floor})')
     clear_screen()
     draw_box('Journal de quêtes', rows, width=max(MAP_W, 80))
@@ -4783,12 +4804,35 @@ def open_village_healer(player, npc_name):
 
 def open_village_contract_npc(player, npc, pos):
     clear_screen()
-    active = next((q for q in player.quests_active if q.type == 'milestone_boss'), None)
+    intro = next((q for q in player.quests_active if q.type == 'guardian_intro'), None)
+    if intro and intro.progress:
+        player.gain_xp(intro.reward_xp)
+        player.gold += intro.reward_gold
+        player.quests_active.remove(intro)
+        player.quests_done.append(intro._replace(status='Terminée'))
+        draw_box('La Cloche du Seuil', [
+            '« Écoutez. Pour la première fois, la nuit est silencieuse. »',
+            f'Premier chapitre terminé. +{intro.reward_xp} XP, +{intro.reward_gold} or.',
+            'Le donjon reste ouvert. Descendez aussi loin que vous le souhaitez.'], width=94)
+        yield Request(kind='open_village_contract_npc', context=locals().copy(), mode='ack', site=5863)
+        return
+    # The stairs can skip the Guardian. Depth never replaces chapter completion,
+    # even if an older save already accepted a later contract from Borin.
+    first_chapter = (getattr(player, 'streamlined', False)
+                     and not any(q.type == 'guardian_intro' for q in player.quests_done))
+    active = intro
+    if not first_chapter and active is None:
+        active = next((q for q in player.quests_active if q.type == 'milestone_boss'), None)
     if active:
         draw_box(npc.get('name', 'Borin'), quest_lore_lines(active) + ['', '« Revenez quand le gardien sera tombé. »'], width=100)
         yield Request(kind='open_village_contract_npc', context=locals().copy(), prompt='', mode='ack', site=5860)
         return
-    quest = make_village_contract(player, pos, npc.get('name', 'Borin'))
+    defeated = getattr(player, 'guardian_defeated', False)
+    if first_chapter:
+        quest = Quest(-5, 'guardian_intro', 5, 1, int(defeated), -1, pos,
+                      npc.get('name', 'Borin'), 45, 70, 'Active')
+    else:
+        quest = make_village_contract(player, pos, npc.get('name', 'Borin'))
     rows = quest_lore_lines(quest) + ['', 'o) Sceller le contrat', 'n) Refuser']
     draw_box(npc.get('name', 'Borin'), rows, width=92)
     cmd = (yield Request(kind='open_village_contract_npc', context=locals().copy(), prompt='> ', mode='choice', site=5865)).strip().lower()
@@ -5235,6 +5279,13 @@ def game_loop(state=None):
                         if status == 'win':
                             f.elites.discard(pos)
                             f.monster_kinds.pop(pos, None)
+                            if f.depth == 5 and getattr(player, 'streamlined', False):
+                                player.guardian_defeated = True
+                                player.quests_active = [q._replace(progress=1)
+                                                        if q.type == 'guardian_intro' else q
+                                                        for q in player.quests_active]
+                                if any(q.type == 'guardian_intro' for q in player.quests_active):
+                                    presentation.log('La Cloche s’est tue. Retournez voir Borin.')
                             yield from _apply_boss_contract_progress(player, f.depth)
                         if status == 'fled':
                             continue
