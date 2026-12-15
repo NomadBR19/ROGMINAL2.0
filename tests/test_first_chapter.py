@@ -12,23 +12,83 @@ from rogminal.app import App
 from rogminal.core import favorites, rules as r
 from rogminal.core.save import load_game
 from rogminal.ui.dialogs import dialog_content
+from rogminal.ui.widgets import GOLD
 
 
 class FirstChapterTests(unittest.TestCase):
     def setUp(self):
-        directory = self.enterContext(tempfile.TemporaryDirectory())
+        directory = self.enterContext(tempfile.TemporaryDirectory(prefix="rogminal first chapter "))
         self.enterContext(patch.dict(os.environ, {'ROGMINAL_DATA_DIR':directory}))
         self.app = App(seed=42)
         self.addCleanup(pygame.quit)
 
-    def click(self, value):
+    def click(self, value, *, enabled=True):
         app = self.app
         app.draw(1/60)
-        button = next(b for b in app.ui.buttons if b.value == value and b.enabled)
+        button = next(b for b in app.ui.buttons if b.value == value)
+        self.assertEqual(button.enabled, enabled)
         x,y = button.rect.center
         scale=app.destination.width//640
         pos=app.destination.x+x*scale,app.destination.y+y*scale
         app.event(pygame.event.Event(pygame.MOUSEBUTTONDOWN,button=1,pos=pos))
+
+    def test_title_continue_restores_mage_exactly_where_saved(self):
+        a = self.app
+        self.click('@continue', enabled=False)
+        self.assertEqual(a.scene, 'title')
+        self.assertIsNone(a.engine)
+
+        self.click('@new')
+        self.click(('@class', 'mage'))
+        a.advance('1')  # starter scroll
+        state = a.engine.state()
+        village = state['village']
+        borin = next(pos for pos, npc in village.npcs.items() if npc['name'] == 'Borin')
+        dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if village.grid[borin[1]+dy][borin[0]+dx] == r.FLOOR
+                      and not r.actor_at(village, (borin[0]+dx, borin[1]+dy)))
+        state['pos'] = borin[0]+dx, borin[1]+dy
+        state['player'].interaction_target = borin
+        a.start(state)
+        a.advance(('action', 'e'))
+        self.assertEqual(a.engine.request.kind, 'open_village_contract_npc')
+        a.advance('o')
+        if a.engine.request.mode == 'ack':
+            a.advance('')
+        state = a.engine.state()
+        state['pos'] = village.down
+        a.start(state)
+        a.advance(('action', 'e'))
+        a.advance('1')
+        state = a.engine.state()
+        depth = state['cur']
+        self.assertGreaterEqual(depth, 0)
+        floor = state['floors'][depth]
+        tile = next((x, y) for y, row in enumerate(floor.grid) for x, cell in enumerate(row)
+                    if cell == r.FLOOR and (x, y) != state['pos'] and not r.actor_at(floor, (x, y)))
+        # Save at a distinctive interior tile, not the default arrival.
+        state['pos'] = tile
+        a.start(state)
+        self.assertEqual(a.engine.request.kind, 'explore')
+        a.event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F5, unicode='', mod=0))
+        saved = a.save_path.read_bytes()
+        a.engine._runner.close()
+        pygame.quit()
+
+        self.app = fresh = App(seed=975)
+        self.assertEqual(fresh.scene, 'title')
+        self.assertFalse(fresh.autosave_enabled)
+        self.click('@continue')
+        self.assertEqual(fresh.scene, 'game')
+        resumed = fresh.engine.state()
+        self.assertEqual(fresh.engine.request.kind, 'explore')
+        self.assertEqual((resumed['cur'], resumed['pos']), (depth, tile))
+        self.assertEqual(fresh.engine.player.klass, 'Mage')
+        self.assertEqual([(q.type, q.target, q.progress, q.giver_pos)
+                          for q in fresh.engine.player.quests_active],
+                         [('guardian_intro', 5, 0, borin)])
+        self.assertEqual(fresh.save_path.read_bytes(), saved)
+        self.assertFalse(fresh.backup_path.exists())
 
     def test_existing_party_requires_confirmation_and_keeps_recoverable_copy(self):
         a=self.app
@@ -201,8 +261,10 @@ class FirstChapterTests(unittest.TestCase):
             a.advance('1')
             a.advance('1')
             self.assertTrue(a.engine.request.context['guardian_charge'])
+            a.transition=0  # Read the stable combat frame, not the transition veil.
             a.draw(1/60)
-            self.assertIn('5',[button.value for button in a.ui.buttons])
+            guard = next(button for button in a.ui.buttons if button.value=='5')
+            self.assertEqual(a.canvas.get_at((guard.rect.left+1, guard.rect.top+1))[:3], GOLD)
             hp=a.engine.player.hp
             potion = r.Consumable('Potion favorite', 'heal', 20, 'Commun', '')
             r._add_consumable(a.engine.player, potion, 1)

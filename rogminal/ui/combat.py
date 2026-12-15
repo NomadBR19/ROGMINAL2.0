@@ -170,7 +170,7 @@ class CombatUI:
             x=footer.centerx-(sum(widths)+gap*(len(commands)-1))//2
             for (label,value,tip),width in zip(commands,widths):
                 ui.action_button((x,242,width,28),label,value,
-                                 tip=f'{tip} Raccourci : {value.upper()}.')
+                                 tip=f'{tip} Raccourci : {value.upper()}.', emphasis=charge and value=='5')
                 x+=width+gap
         elif request.kind=='fight' and request.mode=='ack':
             ui.button((footer.centerx-86,242,172,28),'Continuer', '')

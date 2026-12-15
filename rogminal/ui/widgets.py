@@ -229,8 +229,8 @@ class UI:
         if hovered and tip:
             self.hover_tip = tip
 
-    def action_button(self,rect,label,value,tip='',enabled=True):
-        """A compact combat command with a visible keycap and white label."""
+    def action_button(self,rect,label,value,tip='',enabled=True,emphasis=False):
+        """A compact combat command with a keycap and optional emphasis."""
         r=pygame.Rect(rect)
         hovered=r.collidepoint(self.mouse)
         active=enabled and (hovered or len(self.buttons)==self.focus)
@@ -240,9 +240,11 @@ class UI:
             if len(self._frames)>128:
                 self._frames={key:self._frames[key]}
         self.surface.blit(self._frames[key],r)
+        if enabled and emphasis:
+            pygame.draw.rect(self.surface,GOLD,r.inflate(-2,-2),1)
         badge=pygame.Rect(r.x+5,r.centery-9,16,16)
         pygame.draw.rect(self.surface,(20,19,28),badge)
-        edge=(GOLD if active else EDGE) if enabled else (66,64,70)
+        edge=(GOLD if active or emphasis else EDGE) if enabled else (66,64,70)
         pygame.draw.rect(self.surface,edge,badge,1)
         shortcut=str(value).upper()
         key_width,key_height=self.assets.font(10).size(shortcut)
@@ -253,7 +255,7 @@ class UI:
         x=r.x+25+(available-min(width,available))//2
         y=r.centery-height//2-1
         self.text(label,x,y+1,(24,16,27),12,available)
-        self.text(label,x,y,(255,255,255) if enabled else MUTED,12,available)
+        self.text(label,x,y,(GOLD if emphasis else (255,255,255)) if enabled else MUTED,12,available)
         self.buttons.append(Button(r,label,value,tip,enabled))
         if hovered and tip:
             self.hover_tip=tip
