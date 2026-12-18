@@ -302,3 +302,87 @@ class FirstChapterTests(unittest.TestCase):
         near_borin(a.engine.state())
         self.assertEqual(a.engine.player.gold,gold)
         self.assertEqual(a.engine.request.context['quest'].type,'milestone_boss')
+
+    def test_guardian_victory_returns_to_exploration_before_ordinary_ambush(self):
+        a = self.app
+        a.start(klass='mage')
+        a.advance('1')  # starter scroll
+        state = a.engine.state()
+        village = state['village']
+        borin = next(pos for pos, npc in village.npcs.items() if npc['name'] == 'Borin')
+        state['pos'] = (borin[0]-1, borin[1])
+        state['player'].interaction_target = borin
+        a.start(state)
+        a.advance(('action', 'e'))
+        self.assertEqual(a.engine.request.kind, 'open_village_contract_npc')
+        a.advance('o')
+        if a.engine.request.mode == 'ack':
+            a.advance('')
+
+        state = a.engine.state()
+        floor = r.Floor(5, graphical=True)
+        self.assertFalse(getattr(floor, 'reveal_monsters', False))
+        elite = next(iter(floor.elites))
+        boss_chests = set(floor.boss_treasures)
+        self.assertTrue(boss_chests)
+        dx, dy = next((dx, dy) for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0))
+                      if floor.grid[elite[1]-dy][elite[0]-dx] == r.FLOOR
+                      and (elite[0]-dx, elite[1]-dy) not in floor.monsters)
+        approach = (elite[0]-dx, elite[1]-dy)
+        if isinstance(state['floors'], list):
+            state['floors'] = dict(enumerate(state['floors']))
+        state['floors'][5] = floor
+        state.update(cur=5, pos=approach)
+        state['player'].hp = 3
+        a.start(state)
+        keys = a.engine.player.boss_keys
+        gold = a.engine.player.gold
+
+        trigger_event = r.maybe_trigger_event
+
+        def force_ambush(player, depth):
+            event = trigger_event(player, depth)
+            # Force only the ordinary encounter roll, not rewards or combat RNG.
+            with patch.object(r.random, 'random', side_effect=(0.0, 0.9)):
+                warning = next(event)
+            yield warning
+            try:
+                next(event)
+            except StopIteration as result:
+                return result.value
+            self.fail('Unexpected second prompt in the encounter warning')
+
+        with patch.object(r, 'maybe_trigger_event', side_effect=force_ambush) as roll:
+            a.advance(('move', (1, (dx, dy))))
+            self.assertEqual(a.engine.request.kind, 'fight')
+            self.assertTrue(a.engine.request.context['guardian'])
+            # Make this a victory-boundary test, not a balance test.
+            with patch.object(r, 'compute_damage', return_value=(10_000, False)):
+                a.advance('1')
+            self.assertEqual((a.engine.request.kind, a.engine.request.mode), ('fight', 'ack'))
+            a.advance('')
+            self.assertEqual(a.engine.request.kind, 'explore',
+                             f"Unexpected request: {a.engine.request.mode}, "
+                             f"guardian={a.engine.request.context.get('guardian')}, "
+                             f"ordinary rolls={roll.call_count}")
+            roll.assert_not_called()
+            self.assertNotIn(elite, floor.elites)
+            self.assertTrue(a.engine.player.guardian_defeated)
+            self.assertEqual(a.engine.player.boss_keys, keys + 1)
+            self.assertGreater(a.engine.player.gold, gold)
+            self.assertTrue(any('Retournez voir Borin' in line for line in a.engine.presentation.logs))
+            self.assertTrue(a.save())
+            saved = load_game(a.save_path)
+            self.assertEqual((saved['cur'], saved['pos']), (5, elite))
+            self.assertEqual(saved['player'].boss_keys, keys + 1)
+            self.assertEqual(saved['floors'][5].boss_treasures, boss_chests)
+            self.assertEqual([(q.type, q.progress) for q in saved['player'].quests_active],
+                             [('guardian_intro', 1)])
+
+            a.advance(('move', (1, (-dx, -dy))))
+            roll.assert_called_once_with(a.engine.player, 5)
+            # The graphical client logs the warning and opens the fight itself.
+            self.assertTrue(any('mauvais pressentiment' in line
+                                for line in a.engine.presentation.logs))
+            self.assertEqual(a.engine.request.kind, 'fight')
+            self.assertFalse(a.engine.request.context['guardian'])

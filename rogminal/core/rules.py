@@ -5271,6 +5271,7 @@ def game_loop(state=None):
                     if not player.is_alive():
                         return 'dead'
                     _step_room_runes(player, f, pos)
+                    guardian_won_this_step = False
                     if pos in f.elites:
                         status, _ = _normalize_fight_result((yield from fight(
                             player, f.depth, boss=True, monster_id=monster_id_at(f, pos))))
@@ -5280,6 +5281,7 @@ def game_loop(state=None):
                             f.elites.discard(pos)
                             f.monster_kinds.pop(pos, None)
                             if f.depth == 5 and getattr(player, 'streamlined', False):
+                                guardian_won_this_step = True
                                 player.guardian_defeated = True
                                 player.quests_active = [q._replace(progress=1)
                                                         if q.type == 'guardian_intro' else q
@@ -5292,8 +5294,10 @@ def game_loop(state=None):
                     # While Vision des rois is active, every possible encounter
                     # is represented by a visible map marker first. Unmarked
                     # random ambushes are therefore disabled on this floor.
-                    ev = None if getattr(f, 'reveal_monsters', False) else (
-                        yield from maybe_trigger_event(player, f.depth))
+                    # The Guardian win ends the random threat for this step only.
+                    ev = None
+                    if not guardian_won_this_step and not getattr(f, 'reveal_monsters', False):
+                        ev = yield from maybe_trigger_event(player, f.depth)
                     if not player.is_alive():
                         return 'dead'
                     fixed_monster_id = monster_id_at(f, pos)
