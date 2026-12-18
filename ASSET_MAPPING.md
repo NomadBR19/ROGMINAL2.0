@@ -2,7 +2,7 @@
 
 ## Inventaire complet et provenance
 
-Les attributions et les licences de l’édition publique figurent dans [CREDITS.md](CREDITS.md). Le tableau et les descriptions ci-dessous documentent les ressources de développement et les coordonnées historiques du moteur. Dans cette édition, `assets/atlases/equipment.png`, `weapons.png` et `terrain.png` occupent respectivement les emplacements des anciennes planches Items, Weapons et de la variante TOI. Les références annotées du développement sont archivées séparément.
+Les attributions et les licences de l’édition publique figurent dans [CREDITS.md](CREDITS.md). Le tableau et les descriptions ci-dessous documentent les ressources de développement et les coordonnées historiques du moteur. Dans cette édition, `assets/atlases/equipment.png` est le PNG original de Newc42. La planche DantePixels reste un fichier installé localement (voir [CREDITS.md](CREDITS.md)) et `weapons.png` reste la planche de secours quand elle n’est pas installée. `terrain.png` occupe l’emplacement de la variante TOI. Les références annotées du développement sont archivées séparément.
 
 | Fichier fourni | Dimensions / structure | Utilisation |
 | --- | --- | --- |

@@ -9,8 +9,21 @@ réservée au logo.
 
 ## Lancer le jeu
 
-Prérequis pour les sources : **Python 3.11 ou plus récent**, sous Windows.
-Depuis le dossier du projet :
+**Sous Windows, décompressez l’archive du projet et double-cliquez sur
+`Jouer.cmd`.** Il faut Python 3.11 ou plus récent et une connexion Internet au
+premier lancement. Le script installe les dépendances dans
+`build/launcher-venv/`, sans exécutable précompilé ni installation globale.
+Il utilise la même sauvegarde que le lancement manuel depuis les sources.
+
+Pour essayer le jeu avec une sauvegarde séparée, lancez depuis PowerShell :
+
+```powershell
+$env:ROGMINAL_DATA_DIR = Join-Path $env:TEMP ('ROGMINAL-test-' + [guid]::NewGuid().ToString('N'))
+.\Jouer.cmd
+Remove-Item Env:ROGMINAL_DATA_DIR
+```
+
+Lancement manuel depuis le dossier du projet :
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -331,7 +344,24 @@ Les flèches ne déplacent plus la sélection dans les interfaces. Tab permet de
 parcourir les boutons des menus simples ; dans le sac et les favoris, il ferme
 la fenêtre comme auparavant.
 
+## Première aventure : La Cloche du Seuil
+
+Au hameau, demandez son contrat à **Borin**. Le **Gardien de la Cloche**
+attend à l’étage 5. Quand sa visière s’illumine et que l’onde est annoncée,
+**Garde [5]** consomme le tour et réduit l’impact. Après la victoire,
+revenez parler à Borin pour terminer le chapitre. Les profondeurs restent
+accessibles et les contrats suivants utilisent leur fonctionnement habituel.
+
+Le titre et le village partagent une musique ; le donjon et les boss ont
+leur propre boucle. Les volumes restent réglables séparément.
+
 ## Sauvegarde et options
+
+Si une partie existe, **Nouvelle partie** demande confirmation. Au premier
+enregistrement de la nouvelle partie, l’ancienne est copiée dans
+`save.previous.json`. Pour la restaurer manuellement, fermer le jeu,
+mettre `save.json` de côté, puis copier `save.previous.json` sous le nom
+`save.json`.
 
 La sauvegarde `save.json` et les options `settings.json` sont placées dans
 `user_data/` pour un lancement depuis les sources, et dans

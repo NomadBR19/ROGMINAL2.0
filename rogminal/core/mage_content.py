@@ -52,6 +52,10 @@ def starter_offer(player):
     from . import rules as r
     from .protocol import Request
     picks = r._pick_spell_ids(0, set(), count=3, source='starter')
+    offensive = {'pulse', 'spark', 'frostbind', 'withering_hex', 'sunder_ward',
+                 'arcbolt', 'siphon', 'rift', 'nova', 'comet'}
+    if not offensive.intersection(picks):
+        picks[-1] = 'pulse'
     while True:
         answer = yield Request('mage_starter', {'player': player, 'picks': picks}, mode='choice')
         if str(answer) in ('1', '2', '3'):

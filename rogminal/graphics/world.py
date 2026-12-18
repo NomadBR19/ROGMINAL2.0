@@ -582,7 +582,7 @@ class WorldRenderer:
             p = getattr(floor, attr, None)
             if p is not None:
                 entries.append((p, "stairs_" + attr, "seen_stairs", attr))
-        entries.extend((p, "elite", "discovered", "elites") for p in getattr(floor, "elites", ()))
+        entries.extend((p, "guardian_map" if floor.depth==5 else "elite", "discovered", "elites") for p in getattr(floor, "elites", ()))
         for p, name, memory, attr in entries:
             if p not in visible and (memory is None or p not in getattr(floor, memory, ())):
                 continue
@@ -792,17 +792,18 @@ class WorldRenderer:
         for p, elite in enemies:
             if p not in discovered:
                 continue
+            guardian = elite and floor.depth==5
             monster_id = monster_kinds.get(tuple(p))
             monster = definitions.get(monster_id)
             if monster is None:
                 continue
-            label = monster['name'] + (' (élite)' if elite else '')
+            label = 'Gardien de la Cloche' if guardian else monster['name'] + (' (élite)' if elite else '')
             x, y = ox + p[0] * ts, oy + p[1] * ts
             rect = pygame.Rect(x, y, ts, ts).clip(viewport)
             if not rect.width or not rect.height:
                 continue
             surface.blit(aura, (x, y))
-            sprite, hop, sway = self._actor(monster_id, *p, animate=True)
+            sprite, hop, sway = self._actor("guardian_map" if guardian else monster_id, *p, animate=True)
             surface.blit(sprite, (x + (ts - sprite.get_width()) // 2 + sway,
                                   y + ts - sprite.get_height() - hop))
             self._hit_regions.append((rect, {'label': label, 'kind': 'monsters', 'pos': tuple(p)}))

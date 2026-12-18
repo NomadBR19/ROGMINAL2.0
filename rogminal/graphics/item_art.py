@@ -69,3 +69,35 @@ MAGIC_PALETTES = {}
 for name, _, _, _, _, _, _, atlas, (column, row), color in GEAR:
     ITEM_ART[art_key(name)] = (atlas, (column*16, row*16, 16, 16))
     MAGIC_PALETTES[art_key(name)] = color
+
+
+# Exact picks from the authentic Newc42 sheet. Preserve distinct variants
+# where the pack provides them; don't substitute a weapon for jewelry.
+_assign('items', 2, 4, 'armature de cuir')
+_assign('items', 4, 5, 'plastron de tissu')
+_assign('items', 7, 4, 'cuirasse cloutee', 'cotte rivetee')
+_assign('items', 0, 5, 'armure ecailleuse', 'haubert beni')
+_assign('items', 4, 5, 'armure runique', 'plastron du colosse')
+_assign('items', 7, 4, 'cuirasse de verre')
+_assign('items', 8, 4, "heaume de l'aube")
+_assign('items', 5, 5, 'chapeau feutre')
+_assign('items', 0, 5, 'cuirasse sanctifiee')
+_assign('items', 6, 4, 'cuissots de granite')
+_assign('items', 0, 4, 'bottes usees')
+_assign('items', 5, 4, 'bottes renforcees')
+_assign('items', 2, 5, 'bottes du vent')
+_assign('items', 9, 4, 'bottes de plomb', 'bottes astrales')
+_assign('items', 4, 4, 'couronne ancienne', 'couronne du zenith', "couronne de l'erudit noir")
+_assign('items', 5, 1, 'pavois court')
+_assign('items', 8, 1, 'bouclier a pointes', 'bouclier des epines')
+_assign('items', 9, 1, 'egide des runes vives')
+_assign('items', 8, 1, 'egide ecarlate')
+_assign('items', 9, 3, 'elixir majeur')
+_assign('items', 10, 3, 'panacee souveraine')
+_assign('items', 10, 5, 'poudre philosophale')
+
+# The packs don't contain everything. Reuse an existing canonical sprite
+# for a cloak, sigil or orb rather than drawing a substitute.
+_assign('wizard', 3, 6, "cape d'ombre", 'cape de traque', 'manteau des cometes', 'manteau des runes')
+_assign('wizard', 0, 6, 'orbe des veilleurs')
+_assign('wizard', 2, 6, 'orbe resonante')
